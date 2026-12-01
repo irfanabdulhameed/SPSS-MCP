@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spss-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "A safe MCP server for statistics on SPSS data files, with SPSS-style output. No SPSS licence needed."
 readme = "README.md"
 license = "MIT"

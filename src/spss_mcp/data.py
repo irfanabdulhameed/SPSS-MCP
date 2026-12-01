@@ -23,6 +23,7 @@ class Dataset:
     measure: dict[str, str] = field(default_factory=dict)
     user_missing: dict[str, list] = field(default_factory=dict)
     file_label: str = ""
+    renamed: frozenset = frozenset()  # column names changed by cleaning (not the names in the file)
 
     def label(self, var: str) -> str:
         return self.var_labels.get(var) or ""
@@ -64,6 +65,7 @@ def _clean_columns(ds: Dataset) -> Dataset:
         mapping[c] = new
     if any(k != v for k, v in mapping.items()):
         ds.df = ds.df.rename(columns=mapping)
+        ds.renamed = frozenset(v for k, v in mapping.items() if k != v)
         for attr in ("var_labels", "value_labels", "measure", "user_missing"):
             d = getattr(ds, attr)
             setattr(ds, attr, {mapping.get(k, k): v for k, v in d.items()})

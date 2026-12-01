@@ -9,7 +9,7 @@ EXPECTED_TOOLS = {
     "server_info", "list_data_files", "describe_dataset", "preview_rows", "frequencies", "descriptives",
     "crosstabs", "t_test", "one_way_anova", "general_linear_model", "correlations", "linear_regression",
     "logistic_regression", "nonparametric_test", "normality_test", "reliability_analysis", "factor_analysis",
-    "compute_scale_score", "reverse_code", "recode_values",
+    "compute_scale_score", "reverse_code", "recode_values", "check_spss",
 }
 
 

@@ -1,4 +1,4 @@
-# Exact versions tested with spss-mcp 0.1.0 (Python 3.12+).
+# Exact versions from the macOS test environment (spss-mcp 0.2.0, Python 3.15).
 # Install with: pip install -r requirements.lock && pip install .
 annotated-types==0.8.0
 anyio==4.16.0

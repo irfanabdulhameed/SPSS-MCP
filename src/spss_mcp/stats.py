@@ -17,7 +17,7 @@ from scipy import stats as st
 from . import fmt
 from .config import Settings
 from .data import Dataset, pick
-from .safety import SafetyError
+from .safety import SafetyError, clean_text
 
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
@@ -774,8 +774,14 @@ def _alpha(m: np.ndarray) -> float:
     return k / (k - 1) * (1 - m.var(axis=0, ddof=1).sum() / total_var) if total_var else float("nan")
 
 
-def reliability(ds: Dataset, items, s: Settings) -> str:
+def reliability(ds: Dataset, items, s: Settings, scale_name: str = "Scale",
+                statistics=("descriptive", "scale", "corr")) -> str:
+    from . import spss_syntax
+
     cols = pick(ds, items, s, numeric=True, minimum=2)
+    want = set(statistics or ())
+    if want - set(spss_syntax.RELIABILITY_STATS):
+        raise SafetyError("statistics can include: descriptive, scale, corr.")
     sub = ds.df[cols].dropna()
     n, k = len(sub), len(cols)
     _need(n, 3, "reliability analysis")
@@ -784,28 +790,51 @@ def reliability(ds: Dataset, items, s: Settings) -> str:
     R = np.corrcoef(m, rowvar=False)
     rbar = (R.sum() - k) / (k * (k - 1))
     std_alpha = k * rbar / (1 + (k - 1) * rbar)
+    try:
+        smc = 1 - 1 / np.diag(np.linalg.inv(R))
+    except np.linalg.LinAlgError:
+        smc = np.full(k, np.nan)
     total = m.sum(axis=1)
     item_rows, stat_rows = [], []
     for j, c in enumerate(cols):
         rest = total - m[:, j]
         others = np.delete(m, j, axis=1)
-        item_rows.append([fmt.var(ds, c), fmt.num(rest.mean(), 4), fmt.num(rest.var(ddof=1), 3),
-                          fmt.num(np.corrcoef(m[:, j], rest)[0, 1]), fmt.num(_alpha(others))])
+        row = [fmt.var(ds, c), fmt.num(rest.mean(), 4), fmt.num(rest.var(ddof=1), 3),
+               fmt.num(np.corrcoef(m[:, j], rest)[0, 1])]
+        if "corr" in want:
+            row.append(fmt.num(smc[j]))
+        row.append(fmt.num(_alpha(others)))
+        item_rows.append(row)
         stat_rows.append([fmt.var(ds, c), fmt.num(m[:, j].mean(), 4), fmt.num(m[:, j].std(ddof=1), 5), n])
     parts = [
-        fmt.header("Reliability Analysis (Cronbach's Alpha)", ds),
+        fmt.header(f"Reliability Analysis: {clean_text(scale_name, 60)}", ds),
         f"Cases: {n} valid, {len(ds.df) - n} excluded (listwise deletion).",
+        "### Reliability Statistics",
         fmt.table(["Cronbach's Alpha", "Alpha Based on Standardized Items", "N of Items"], [[fmt.num(alpha), fmt.num(std_alpha), k]]),
-        "### Item Statistics",
-        fmt.table(["Item", "Mean", "Std. Deviation", "N"], stat_rows),
-        "### Item-Total Statistics",
-        fmt.table(["Item", "Scale Mean if Item Deleted", "Scale Variance if Item Deleted", "Corrected Item-Total Correlation", "Cronbach's Alpha if Item Deleted"], item_rows),
     ]
+    if "descriptive" in want:
+        parts += ["### Item Statistics", fmt.table(["Item", "Mean", "Std. Deviation", "N"], stat_rows)]
+    if "corr" in want:
+        parts += ["### Inter-Item Correlation Matrix",
+                  fmt.table(["", *[clean_text(c, 64) for c in cols]],
+                            [[clean_text(c, 64), *[fmt.num(v) for v in R[i]]] for i, c in enumerate(cols)])]
+    head = ["Item", "Scale Mean if Item Deleted", "Scale Variance if Item Deleted", "Corrected Item-Total Correlation"]
+    if "corr" in want:
+        head.append("Squared Multiple Correlation")
+    head.append("Cronbach's Alpha if Item Deleted")
+    parts += ["### Item-Total Statistics", fmt.table(head, item_rows)]
+    if "scale" in want:
+        parts += ["### Scale Statistics",
+                  fmt.table(["Mean", "Variance", "Std. Deviation", "N of Items"],
+                            [[fmt.num(total.mean(), 4), fmt.num(total.var(ddof=1), 3), fmt.num(total.std(ddof=1), 5), k]])]
     if alpha < 0:
         parts.append("**Alpha is negative**: the items have a negative average covariance. "
                      "Some items are probably reverse-worded; reverse-code them (reverse_code) and run this again.")
-    parts.append(fmt.syntax(f"RELIABILITY /VARIABLES={' '.join(cols)}", "  /SCALE('Scale') ALL", "  /MODEL=ALPHA",
-                            "  /STATISTICS=DESCRIPTIVE", "  /SUMMARY=TOTAL.", names=cols))
+    try:
+        lines = spss_syntax.reliability(cols, scale_name, sorted(want, key=spss_syntax.RELIABILITY_STATS.index))
+        parts.append("Equivalent SPSS syntax (to reproduce in SPSS):\n```\n" + "\n".join(lines) + "\n```")
+    except SafetyError:
+        pass
     return fmt.finish(parts, s.max_output_chars)
 
 

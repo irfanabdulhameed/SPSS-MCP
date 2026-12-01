@@ -36,6 +36,10 @@ class Settings:
     max_output_chars: int = 60_000
     read_extensions: frozenset[str] = field(default=READ_EXTENSIONS)
     write_extensions: frozenset[str] = field(default=WRITE_EXTENSIONS)
+    backend: str = "python"            # "python" or "spss"
+    spss_python: Path | None = None    # SPSS's own Python, which can `import spss`
+    spss_timeout: int = 300
+    spss_save: frozenset[str] = field(default=frozenset({"spv", "pdf"}))
 
 
 def load_settings() -> Settings:
@@ -47,6 +51,11 @@ def load_settings() -> Settings:
     SPSS_MCP_OUTPUT_DIR  where new files are written. Must sit inside one of the
                          data folders. Default: <first data folder>/output
     SPSS_MCP_MAX_FILE_MB largest file the server will open (default 200)
+    SPSS_MCP_BACKEND     "python" (default) or "spss" to run procedures in IBM SPSS
+    SPSS_MCP_SPSS_PYTHON path to the Python bundled with SPSS, e.g.
+                         C:\\Program Files\\IBM\\SPSS Statistics\\Python3\\python.exe
+    SPSS_MCP_SPSS_TIMEOUT seconds before an SPSS run is stopped (default 300)
+    SPSS_MCP_SPSS_SAVE   SPSS output files to keep: "spv,pdf" (default), "spv", "pdf" or "none"
     """
     raw_dirs = os.environ.get("SPSS_MCP_DATA_DIRS", "").strip()
     dirs: list[Path] = []
@@ -82,8 +91,31 @@ def load_settings() -> Settings:
     if not any(out_resolved.is_relative_to(d) for d in resolved):
         raise SystemExit("SPSS_MCP_OUTPUT_DIR must be inside one of the data folders.")
 
+    backend = os.environ.get("SPSS_MCP_BACKEND", "python").strip().lower() or "python"
+    if backend not in ("python", "spss"):
+        raise SystemExit('SPSS_MCP_BACKEND must be "python" or "spss".')
+    spss_python = None
+    if backend == "spss":
+        raw_py = os.environ.get("SPSS_MCP_SPSS_PYTHON", "").strip()
+        if not raw_py:
+            raise SystemExit(
+                "SPSS_MCP_BACKEND=spss needs SPSS_MCP_SPSS_PYTHON: the path to the Python that "
+                "comes with SPSS (for example <SPSS folder>\\Python3\\python.exe)."
+            )
+        spss_python = Path(raw_py).expanduser()
+        if not spss_python.is_absolute() or not spss_python.is_file():
+            raise SystemExit(f"SPSS_MCP_SPSS_PYTHON is not an existing file: {spss_python}")
+        if not spss_python.name.lower().startswith("python"):
+            raise SystemExit("SPSS_MCP_SPSS_PYTHON must point to a python executable.")
+    raw_save = os.environ.get("SPSS_MCP_SPSS_SAVE", "spv,pdf").strip().lower()
+    save = frozenset(x.strip() for x in raw_save.split(",") if x.strip() in ("spv", "pdf"))
+
     return Settings(
         data_dirs=tuple(resolved),
         output_dir=out_resolved,
         max_file_mb=_int_env("SPSS_MCP_MAX_FILE_MB", 200, 1, 4096),
+        backend=backend,
+        spss_python=spss_python,
+        spss_timeout=_int_env("SPSS_MCP_SPSS_TIMEOUT", 300, 10, 3600),
+        spss_save=save,
     )

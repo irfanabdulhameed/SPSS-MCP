@@ -172,7 +172,21 @@ def test_no_dangerous_calls_in_source():
     for f in SRC.glob("*.py"):
         for i, line in enumerate(f.read_text().splitlines(), 1):
             code = line.split("#", 1)[0]
-            assert not banned.search(code), f"{f.name}:{i}: {line.strip()}"
+            hit = banned.search(code)
+            # The SPSS backend is the one place allowed to start a process (SPSS's Python,
+            # fixed argv, no shell); it is checked separately below.
+            if hit and f.name == "spss_backend.py" and hit.group(1) == "subprocess":
+                continue
+            assert not hit, f"{f.name}:{i}: {line.strip()}"
+
+
+def test_spss_backend_process_rules():
+    src = (SRC / "spss_backend.py").read_text()
+    assert src.count("subprocess.run(") == 1
+    assert "shell=False" in src and "shell=True" not in src
+    assert "[str(s.spss_python), str(WORKER)]" in src
+    for f in SRC.glob("*.py"):
+        assert not re.search(r"\bSAVE\s+OUTFILE|\bXSAVE\b|BEGIN PROGRAM|\bINSERT\s+FILE|\bINCLUDE\s+FILE|\bHOST\s+COMMAND", f.read_text()), f.name
 
 
 def test_huge_glm_design_is_refused(settings):
