@@ -430,6 +430,11 @@ def general_linear_model(ds: Dataset, dependent: str, factors, covariates, s: Se
             blocks[" * ".join(combo)] = m
     for c in covs:
         blocks[c] = sub[[c]].to_numpy(float)
+    n_params = 1 + sum(b.shape[1] for b in blocks.values())
+    if n_params > 500:
+        raise SafetyError(f"This design needs {n_params} parameters (limit 500). Use fewer factors or fewer levels.")
+    if n_params >= n:
+        raise SafetyError(f"Not enough cases ({n}) for a design with {n_params} parameters.")
     yv = sub[y].to_numpy(float)
     X_full = np.column_stack([np.ones(n), *blocks.values()])
     full = sm.OLS(yv, X_full).fit()

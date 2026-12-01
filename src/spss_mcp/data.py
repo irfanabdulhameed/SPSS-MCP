@@ -44,6 +44,8 @@ class Dataset:
         return ""
 
 
+_MAX_CELLS = 50_000_000  # rows x columns; stops compressed files from expanding without limit
+
 _CACHE: "OrderedDict[tuple, Dataset]" = OrderedDict()
 _CACHE_LOCK = threading.Lock()
 _CACHE_SIZE = 4
@@ -84,6 +86,14 @@ def _read_raw(path: Path) -> Dataset:
         df.columns = [str(c) for c in df.columns]
         return Dataset(path=path, df=df)
 
+    meta_reader = pyreadstat.read_por if ext == ".por" else pyreadstat.read_sav
+    _, head = meta_reader(str(path), metadataonly=True)
+    rows, cols = head.number_rows, head.number_columns
+    if rows is not None and cols and rows * cols > _MAX_CELLS:
+        raise SafetyError(
+            f"'{path.name}' has {rows:,} cases x {cols:,} variables, more than this server "
+            f"handles ({_MAX_CELLS:,} values). Split the file or keep fewer variables."
+        )
     if ext == ".por":
         # .por has no user_missing option; pyreadstat already returns missing codes as NaN.
         df, meta = pyreadstat.read_por(str(path), apply_value_formats=False)

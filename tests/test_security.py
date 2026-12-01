@@ -173,3 +173,22 @@ def test_no_dangerous_calls_in_source():
         for i, line in enumerate(f.read_text().splitlines(), 1):
             code = line.split("#", 1)[0]
             assert not banned.search(code), f"{f.name}:{i}: {line.strip()}"
+
+
+def test_huge_glm_design_is_refused(settings):
+    import numpy as np
+    rng = np.random.default_rng(1)
+    n = 2000
+    df = pd.DataFrame({"y": rng.normal(size=n), **{f: rng.integers(0, 25, n) for f in ("a", "b", "c")}})
+    df.to_csv(settings.data_dirs[0] / "wide.csv", index=False)
+    with pytest.raises(SafetyError, match="parameters"):
+        stats.general_linear_model(load("wide.csv", settings), "y", ["a", "b", "c"], None, settings)
+
+
+def test_file_that_expands_too_far_is_refused(settings, monkeypatch):
+    from spss_mcp import data as data_mod
+    monkeypatch.setattr(data_mod, "_MAX_CELLS", 100)
+    data_mod._CACHE.clear()
+    with pytest.raises(SafetyError, match="more than this server handles"):
+        load("survey_study.sav", settings)  # 200 x 18 = 3,600 values > 100
+    data_mod._CACHE.clear()

@@ -30,10 +30,11 @@ You need Python 3.12 or newer.
 git clone https://github.com/irfanabdulhameed/SPSS-MCP.git
 cd SPSS-MCP
 python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
 .venv/bin/pip install .          # Windows: .venv\Scripts\pip install .
 ```
 
-Tested on macOS with Python 3.15. It should also work on Windows and Linux, but they haven't been tested yet. `requirements.lock` records the exact versions from that test environment, for reference. The normal install above picks compatible versions for your Python.
+Tested on macOS with Python 3.12 and 3.15. It should also work on Windows and Linux, but they haven't been tested yet. `requirements.lock` records the exact versions from that test environment, for reference. The normal install above picks compatible versions for your Python.
 
 ## Connect it
 
